@@ -134,13 +134,16 @@ spec:
               mountPath: /dev/shm
           # The request reserves the pinned 24 GiB CPU tier plus the process
           # itself; the limit leaves headroom for page cache over the weights.
+          # At 48Gi the offload preflight came up ~12 GiB short; 56Gi is as
+          # high as bytheon's ~61 GiB allocatable allows with room for its
+          # other pods.
           resources:
             requests:
               cpu: "4000m"
               memory: "36Gi"
               nvidia.com/gpu: "2"
             limits:
-              memory: "48Gi"
+              memory: "56Gi"
               nvidia.com/gpu: "2"
           # The first start downloads ~30 GB of weights before the server
           # listens, and every start compiles and captures CUDA graphs; give
