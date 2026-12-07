@@ -74,15 +74,18 @@ spec:
             - "--max-num-seqs"
             - "8"
             - "--enable-prefix-caching"
-            # A CPU tier for the prefix cache: 24 GiB of pinned host RAM in
-            # /dev/shm (summed across both TP ranks, about 740k tokens). The
-            # GPUs hold about 320k tokens, so long agent contexts were evicted
-            # between turns and every turn re-prefilled its whole history for
-            # 15-50 s; from RAM it reloads over PCIe in well under a second.
+            # A CPU tier for the prefix cache: 32 GiB of pinned host RAM in
+            # /dev/shm, summed across both TP ranks. Long agent contexts
+            # outgrow the GPU KV and would re-prefill their whole history
+            # (~33 s per 64k tokens); from RAM they reload in under 2 s.
+            # Every computed block is written through to this tier, so it
+            # duplicates the GPU and only adds capacity past the GPU's size:
+            # benchmarked 2026-12-04, 16 x 64k sessions revisited newest
+            # first, 0/12/24/32 GiB served 4/5/10/14 of them from cache.
             # Leave block_size and blocks_per_chunk at their defaults: larger
             # offload chunks hit an open hybrid + MTP bug (vllm#58413).
             - "--kv-offloading-size"
-            - "24"
+            - "32"
             - "--enable-prompt-tokens-details"
             # Lower priority values run first. Interactive agents send none and
             # get 0; agentmemory sends 10. When the GPU KV fills, waiting agent
@@ -129,18 +132,20 @@ spec:
               mountPath: /data
             # The container runtime's 64Mi /dev/shm is too small for the
             # NCCL and broadcast buffers shared between the TP workers, and
-            # the 24 GiB prefix-cache CPU tier lives here too.
+            # the 32 GiB prefix-cache CPU tier lives here too.
             - name: dshm
               mountPath: /dev/shm
-          # The request reserves the pinned 24 GiB CPU tier plus the process
-          # itself; the limit leaves headroom for page cache over the weights.
-          # At 48Gi the offload preflight came up ~12 GiB short; 56Gi is as
-          # high as bytheon's ~61 GiB allocatable allows with room for its
-          # other pods.
+          # The request reserves the pinned 32 GiB CPU tier plus the ~9 GiB
+          # process; the limit leaves headroom for page cache over the
+          # weights, and 56Gi is as high as bytheon's ~61 GiB allocatable
+          # allows with room for its other pods. Under the benchmark load the
+          # unreclaimable peak (anon + shmem) was 43.5 GB. vLLM's offload
+          # preflight still warns, because it counts that reclaimable page
+          # cache as used; ignore it.
           resources:
             requests:
               cpu: "4000m"
-              memory: "36Gi"
+              memory: "44Gi"
               nvidia.com/gpu: "2"
             limits:
               memory: "56Gi"
@@ -173,7 +178,7 @@ spec:
         - name: dshm
           emptyDir:
             medium: Memory
-            sizeLimit: 28Gi
+            sizeLimit: 36Gi
   persistentVolumeClaimRetentionPolicy:
     whenDeleted: Retain
     whenScaled: Retain
