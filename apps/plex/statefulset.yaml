@@ -30,8 +30,14 @@ spec:
       # clients rejected the server as outdated. That also makes ADVERTISE_IP
       # inert -- nothing is advertised while publishing is off.
       #
-      # HardwareAcceleratedCodecs/Encoders turn on GPU decode and encode. Off,
-      # Plex ignores the GPU and software-transcodes 4K HDR on the CPU.
+      # Plex is CPU-only by policy: bytheon's GPUs are reserved for vLLM and
+      # styxeon's iGPU path proved inert (4abb19d). So hardware acceleration
+      # stays off -- turn it back on only together with a real GPU. On CPU the
+      # transcoder tier decides whether playback keeps up: measured on styxeon
+      # with PGS subtitles burned in, x264 veryslow ("Make my CPU hurt", 3)
+      # ran 1.2x realtime and veryfast 8.6x. TranscoderQuality=1 is "Prefer
+      # higher speed encoding". Thumbnail and marker generation run in the
+      # scheduled maintenance window instead of competing with live streams.
       #
       # ManualPortMappingMode/Port publish the router's port forward as the
       # public port. There is no UPnP/NAT-PMP, so without them Plex reports no
@@ -51,8 +57,12 @@ spec:
               fi
               for kv in \
                 PublishServerOnPlexOnlineKey=1 \
-                HardwareAcceleratedCodecs=1 \
-                HardwareAcceleratedEncoders=1 \
+                HardwareAcceleratedCodecs=0 \
+                HardwareAcceleratedEncoders=0 \
+                TranscoderQuality=1 \
+                GenerateBIFBehavior=scheduled \
+                GenerateChapterThumbBehavior=scheduled \
+                GenerateAdMarkerBehavior=scheduled \
                 ManualPortMappingMode=1 \
                 ManualPortMappingPort=32400; do
                 key="${kv%%=*}"
