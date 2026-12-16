@@ -433,6 +433,9 @@ spec:
               app.kubernetes.io/part-of: keda-operator
           podMetricsEndpoints:
             - port: metrics
+              # Scaler metrics carry the ScaledObject's namespace; without
+              # this every one would be relabelled to keda.
+              honorLabels: true
       # flux-system's stock allow-scraping NetworkPolicy already admits any
       # namespace on 8080, so no policy change is needed there.
       - apiVersion: operator.victoriametrics.com/v1beta1

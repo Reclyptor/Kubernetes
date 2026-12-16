@@ -23,7 +23,7 @@ spec:
           annotations:
             summary: "KEDA pod {{ $labels.pod }} is not serving metrics"
         - alert: KedaScalerErrors
-          expr: sum by (namespace, scaledObject, scaler) (rate(keda_scaler_errors_total[10m])) > 0
+          expr: sum by (namespace, scaledObject, scaler) (rate(keda_scaler_detail_errors_total[10m])) > 0
           for: 15m
           labels: { severity: warning, notify: ntfy }
           annotations:
