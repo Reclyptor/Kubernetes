@@ -11,3 +11,11 @@ spec:
     - fromEntities: [cluster]
       toPorts:
         - ports: [{ port: "4222", protocol: TCP }]
+    # KEDA's JetStream scaler reads consumer lag from the monitoring port
+    # (SPEC/keda.md). Client traffic on 4222 is already cluster-wide.
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: keda-operator
+            k8s:io.kubernetes.pod.namespace: keda
+      toPorts:
+        - ports: [{ port: "8222", protocol: TCP }]

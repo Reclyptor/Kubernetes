@@ -25,5 +25,9 @@ spec:
         - matchLabels:
             app: makotogotchi
             k8s:io.kubernetes.pod.namespace: makotogotchi
+        # KEDA's redis scaler reads list/stream lengths (SPEC/keda.md).
+        - matchLabels:
+            app.kubernetes.io/name: keda-operator
+            k8s:io.kubernetes.pod.namespace: keda
       toPorts:
         - ports: [{ port: "6379", protocol: TCP }]

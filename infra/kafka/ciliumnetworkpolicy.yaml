@@ -11,3 +11,11 @@ spec:
     - fromEntities: [world, remote-node]
       toPorts:
         - ports: [{ port: "9091", protocol: TCP }]
+    # KEDA's kafka scaler reads consumer-group lag on the INTERNAL listener
+    # (SPEC/keda.md), the first in-cluster client of it.
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: keda-operator
+            k8s:io.kubernetes.pod.namespace: keda
+      toPorts:
+        - ports: [{ port: "9092", protocol: TCP }]
