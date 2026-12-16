@@ -6,6 +6,7 @@ resources:
   - coredns
   - gpu
   - gvisor
+  - keda
   - monitoring
   - node-local-dns
   - storage

@@ -41,6 +41,11 @@ spec:
       kind: HelmRelease
       name: volsync
       namespace: volsync-system
+    # KEDA's CRDs must exist before infra or apps apply a ScaledObject.
+    - apiVersion: helm.toolkit.fluxcd.io/v2
+      kind: HelmRelease
+      name: keda
+      namespace: keda
 ---
 apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization

@@ -1,0 +1,57 @@
+# Autoscaling platform (SPEC/keda.md). Workloads opt in with their own
+# ScaledObjects in infra or apps, which apply only after core is healthy and so
+# after these CRDs exist.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: keda
+  namespace: keda
+spec:
+  interval: 10m
+  chart:
+    spec:
+      chart: keda
+      version: 2.21.2
+      sourceRef:
+        kind: HelmRepository
+        name: kedacore
+        namespace: flux-system
+  install:
+    crds: Create
+    remediation:
+      retries: 3
+  upgrade:
+    crds: CreateReplace
+    remediation:
+      retries: 3
+  values:
+    image:
+      keda:
+        tag: "2.21.2@sha256:23a924c8e5af169e337d6dd2615428b568e7512aeafb09cf292805ddd623a9f0"
+      metricsApiServer:
+        tag: "2.21.2@sha256:312450410c89ef0e0aa0d3f93457f6ffa474d34931da2050d45e4ff63fe7c3ca"
+      webhooks:
+        tag: "2.21.2@sha256:6cdf87de6a64d0822bc575d6a630d77256ebc5ec64a8e4de3b3d021192ab8804"
+      pullPolicy: IfNotPresent
+    # An unavailable external.metrics APIService degrades API discovery and
+    # stalls namespace deletion, so KEDA must not be the pod that gets evicted.
+    priorityClassName: critical
+    resources:
+      operator:
+        requests: { cpu: 10m, memory: 128Mi }
+        limits: { cpu: null, memory: 512Mi }
+      metricServer:
+        requests: { cpu: 10m, memory: 64Mi }
+        limits: { cpu: null, memory: 256Mi }
+      webhooks:
+        requests: { cpu: 10m, memory: 32Mi }
+        limits: { cpu: null, memory: 128Mi }
+    # Scraped by the VMPodScrape in core/monitoring/stack, not a chart
+    # ServiceMonitor.
+    prometheus:
+      operator:
+        enabled: true
+      metricServer:
+        enabled: true
+      webhooks:
+        enabled: true
