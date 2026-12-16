@@ -70,6 +70,10 @@ spec:
             app.kubernetes.io/name: grafana
         - matchLabels:
             app.kubernetes.io/name: vmauth
+        # KEDA's prometheus scaler (SPEC/keda.md).
+        - matchLabels:
+            app.kubernetes.io/name: keda-operator
+            k8s:io.kubernetes.pod.namespace: keda
       toPorts:
         - ports: [{ port: "8428", protocol: TCP }]
   egress:

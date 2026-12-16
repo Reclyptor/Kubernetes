@@ -420,6 +420,19 @@ spec:
               # The reports carry the scanned workload's namespace; without
               # this every finding would be relabelled to trivy-system.
               honorLabels: true
+      # KEDA operator, metrics API server and admission webhooks
+      # (SPEC/keda.md); all three serve on the same named port.
+      - apiVersion: operator.victoriametrics.com/v1beta1
+        kind: VMPodScrape
+        metadata:
+          name: keda
+          namespace: keda
+        spec:
+          selector:
+            matchLabels:
+              app.kubernetes.io/part-of: keda-operator
+          podMetricsEndpoints:
+            - port: metrics
       # flux-system's stock allow-scraping NetworkPolicy already admits any
       # namespace on 8080, so no policy change is needed there.
       - apiVersion: operator.victoriametrics.com/v1beta1

@@ -8,3 +8,4 @@ resources:
   - flux.yaml
   - cilium.yaml
   - trivy.yaml
+  - keda.yaml
