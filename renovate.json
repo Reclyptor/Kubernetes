@@ -1,0 +1,59 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", ":dependencyDashboard", "docker:pinDigests"],
+  "timezone": "America/Chicago",
+  "ignorePaths": ["**/secrets/**", "apps/*/pv.yaml"],
+  "flux": {
+    "managerFilePatterns": ["/^(core|infra|apps|flux-system)/.+\\.ya?ml$/"]
+  },
+  "kubernetes": {
+    "managerFilePatterns": ["/^(core|infra|apps)/.+\\.ya?ml$/"]
+  },
+  "minimumReleaseAge": "3 days",
+  "minimumReleaseAgeBehaviour": "timestamp-optional",
+  "commitMessageAction": "Updated",
+  "commitMessageTopic": "{{depName}}",
+  "automergeSchedule": ["after 9am and before 9pm"],
+  "packageRules": [
+    {
+      "description": "First-party images belong to Flux image automation",
+      "matchPackageNames": ["ghcr.io/reclyptor/**"],
+      "enabled": false
+    },
+    {
+      "description": "Routine updates land on master without a PR",
+      "matchUpdateTypes": ["digest", "patch"],
+      "automerge": true,
+      "automergeType": "branch",
+      "ignoreTests": true
+    },
+    {
+      "description": "Sensitive paths: always a PR",
+      "matchFileNames": [
+        "core/cert-manager/**", "core/storage/**", "core/monitoring/stack/**",
+        "core/coredns/**", "core/node-local-dns/**", "core/keda/**",
+        "flux-system/**", "infra/authentik/**",
+        "infra/postgres/**", "infra/mysql/**", "infra/mongodb/**",
+        "infra/redis/**", "infra/kafka/**", "infra/qdrant/**",
+        "infra/nats/**", "infra/seaweedfs/**"
+      ],
+      "automerge": false
+    },
+    {
+      "description": "Registries without release timestamps get no soak, so never automerge them",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["quay.io/**", "ghcr.io/**", "registry.k8s.io/**"],
+      "automerge": false
+    },
+    {
+      "description": "Majors wait for a checkbox on the dashboard instead of flooding PRs",
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "Pin commits read like the repo's history",
+      "matchUpdateTypes": ["pin", "pinDigest"],
+      "commitMessageAction": "Pinned"
+    }
+  ]
+}
