@@ -4,7 +4,6 @@ namespace: agentmemory
 resources:
   - namespace.yaml
   - secrets
-  - configmap.yaml
   - statefulset.yaml
   - service.yaml
   - mcp-deployment.yaml

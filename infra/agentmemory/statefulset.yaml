@@ -16,91 +16,27 @@ spec:
     spec:
       automountServiceAccountToken: false
       priorityClassName: critical
-      securityContext:
-        fsGroup: 65532
       containers:
-        - name: engine
-          image: iiidev/iii:0.22.1
+        - name: agentmemory
+          # Built by Reclyptor/AgentMemory from upstream v0.9.40 on upstream's
+          # compose runtime: iii 0.25.1 supervising the registry state and http
+          # workers (baked into the image, so boot needs no egress) and the
+          # agentmemory worker. Carries upstream PR #1496 (OPENAI_EXTRA_BODY)
+          # and observation-scope-reads (observe and compress keep running
+          # per-session totals instead of listing the whole session scope on
+          # every write), with the local embedding model baked in.
+          #
+          # The entrypoint starts as root, moves /data from the old runtime's
+          # UID 65532 to node (1000) once, and drops to it. That move is one
+          # way: going back to a 0.9.30 image means restoring the volume from
+          # the pre-upgrade snapshot.
+          image: ghcr.io/reclyptor/agentmemory:0.9.40-43a6748-pr1496-observation-scope-reads-20261227035137-12bc3bd
           imagePullPolicy: IfNotPresent
-          args: ["--config", "/app/config.yaml", "--no-update-check"]
           env:
-            - name: III_TELEMETRY_ENABLED
-              value: "false"
-            # Caps glibc's per-thread malloc arenas, which otherwise inflate RSS
-            # well past what the store holds.
-            - name: MALLOC_ARENA_MAX
-              value: "2"
-          securityContext:
-            runAsUser: 65532
-            runAsGroup: 65532
-          ports:
-            - containerPort: 3111
-              name: rest
-            - containerPort: 3112
-              name: stream
-            - containerPort: 49134
-              name: worker
-          volumeMounts:
-            - name: data
-              mountPath: /data
-            - name: engine-config
-              mountPath: /app/config.yaml
-              subPath: config.yaml
-              readOnly: true
-          # /agentmemory/livez is served by the app worker, so probing it here
-          # restarted a healthy engine whenever the app was slow to boot or
-          # reconnecting. Check the engine's own listener instead.
-          livenessProbe:
-            tcpSocket:
-              port: 3111
-            initialDelaySeconds: 15
-            periodSeconds: 20
-            timeoutSeconds: 3
-            failureThreshold: 3
-          resources:
-            requests:
-              memory: 4Gi
-              cpu: 100m
-            # The file-backed state store lives in memory, and serializing a
-            # large scope for a read peaks at several times its size on disk.
-            limits:
-              memory: 6Gi
-              cpu: "1"
-        - name: app
-          # Built by Reclyptor/AgentMemory from upstream commit df3d4a8
-          # (v0.9.30 plus the #745 session-finalize fix), upstream PR #1496
-          # (OPENAI_EXTRA_BODY) and four local patches: graph-index (search's
-          # graph retrieval builds its index once per query, not once per
-          # matched entity), observation-scope-reads (observe and compress keep
-          # running per-session totals instead of listing the whole session
-          # scope on every write), reflect-bounds (upstream #1544's caps on
-          # reflection clusters, evidence and insights) and strict-proxy (the
-          # MCP shim returns errors instead of local answers under
-          # AGENTMEMORY_FORCE_PROXY), with the local embedding model baked in.
-          image: ghcr.io/reclyptor/agentmemory:0.9.30-df3d4a8-pr1496-graph-index-observation-scope-reads-reflect-bounds-strict-proxy-20261227020506-820cbec
-          imagePullPolicy: IfNotPresent
-          command:
-            - bash
-            - -c
-            - |
-              until (exec 3<>/dev/tcp/127.0.0.1/49134) 2>/dev/null; do
-                echo "waiting for iii engine on :49134..."
-                sleep 2
-              done
-              mkdir -p "$HOME"
-              exec agentmemory --no-engine
-          env:
-            - name: HOME
-              value: /data/home
-            # Node sizes its heap from the cgroup limit, which leaves ~1 GB:
-            # too little for rebuilding the keyword index over the whole store
-            # at boot.
+            # Node sizes its heap from the cgroup limit; the keyword index
+            # rebuild over the whole store needs more than that default.
             - name: NODE_OPTIONS
               value: --max-old-space-size=1536
-            - name: III_REST_PORT
-              value: "3111"
-            - name: AGENTMEMORY_URL
-              value: http://127.0.0.1:3111
             - name: AGENTMEMORY_EXPORT_ROOT
               value: /data/exports
             - name: SNAPSHOT_DIR
@@ -111,6 +47,9 @@ spec:
               value: "true"
             - name: EMBEDDING_PROVIDER
               value: local
+            # Since 0.9.32 a key alone selects no provider: name it.
+            - name: AGENTMEMORY_LLM_PROVIDER
+              value: openai
             # Compression and summaries run on the in-cluster Qwen. agentmemory
             # appends /v1/chat/completions to the base URL itself.
             - name: OPENAI_BASE_URL
@@ -132,11 +71,8 @@ spec:
             - name: AGENTMEMORY_LLM_TIMEOUT_MS
               value: "900000"
             # Session summaries re-run on every Stop hook over the whole
-            # session. The default 400 observations per chunk is a 100k–200k
-            # token prompt, which stalls every other request on the two 3090s
-            # for minutes. Small chunks prefill in seconds and stay
-            # prefix-cache hits on the next re-run, since earlier chunks don't
-            # change.
+            # session. Small chunks prefill in seconds and stay prefix-cache
+            # hits on the next re-run, since earlier chunks don't change.
             - name: SUMMARIZE_CHUNK_SIZE
               value: "50"
             - name: SUMMARIZE_CHUNK_CONCURRENCY
@@ -146,8 +82,8 @@ spec:
             # turns the cap off.
             - name: MAX_OBS_PER_SESSION
               value: "0"
-            # vLLM runs keyless, but agentmemory only picks the OpenAI provider
-            # when this is non-empty. Not a secret.
+            # vLLM runs keyless, but the OpenAI provider still requires a
+            # non-empty key. Not a secret.
             - name: OPENAI_API_KEY
               value: unused-vllm-checks-no-key
             - name: AGENTMEMORY_SECRET
@@ -155,6 +91,9 @@ spec:
                 secretKeyRef:
                   name: agentmemory-secret
                   key: AGENTMEMORY_SECRET
+          ports:
+            - containerPort: 3111
+              name: rest
           volumeMounts:
             - name: data
               mountPath: /data
@@ -162,10 +101,10 @@ spec:
             httpGet:
               path: /agentmemory/livez
               port: 3111
-            initialDelaySeconds: 25
+            initialDelaySeconds: 10
             periodSeconds: 10
             timeoutSeconds: 5
-            failureThreshold: 24
+            failureThreshold: 30
           livenessProbe:
             httpGet:
               path: /agentmemory/livez
@@ -174,17 +113,16 @@ spec:
             periodSeconds: 30
             timeoutSeconds: 5
             failureThreshold: 6
+          # The file-backed state store lives in memory next to the worker's
+          # indexes: about 4 GiB steady on the production data, peaking higher
+          # while a scope is serialized.
           resources:
             requests:
-              memory: 3Gi
+              memory: 5Gi
               cpu: 250m
             limits:
-              memory: 3Gi
-              cpu: "2"
-      volumes:
-        - name: engine-config
-          configMap:
-            name: agentmemory-engine-config
+              memory: 8Gi
+              cpu: "3"
   persistentVolumeClaimRetentionPolicy:
     whenDeleted: Retain
     whenScaled: Retain
