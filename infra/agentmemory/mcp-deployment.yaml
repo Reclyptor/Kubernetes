@@ -25,16 +25,21 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       initContainers:
-        # The stdio MCP entrypoint ships in the app image as one self-contained
-        # file. Copying it from there keeps it the same version as the server.
+        # The stdio MCP entrypoint ships in the app image as one bundled file
+        # whose only package import is picocolors (dependency-free). Copying
+        # both from there keeps the shim the same version as the server.
         # Keep this tag in step with the StatefulSet's app container.
         - name: shim
           image: ghcr.io/reclyptor/agentmemory:0.9.30-df3d4a8-pr1496-observation-scope-reads-reflect-bounds-20261110022857-cf44b26
           imagePullPolicy: IfNotPresent
           command:
-            - cp
-            - /usr/local/lib/node_modules/@agentmemory/agentmemory/dist/standalone.mjs
-            - /shim/standalone.mjs
+            - sh
+            - -ec
+            - |
+              pkg=/usr/local/lib/node_modules/@agentmemory/agentmemory
+              cp "$pkg/dist/standalone.mjs" /shim/
+              mkdir -p /shim/node_modules
+              cp -r "$pkg/node_modules/picocolors" /shim/node_modules/
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
