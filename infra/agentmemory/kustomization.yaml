@@ -7,4 +7,5 @@ resources:
   - configmap.yaml
   - statefulset.yaml
   - service.yaml
+  - mcp-deployment.yaml
   - ciliumnetworkpolicy.yaml

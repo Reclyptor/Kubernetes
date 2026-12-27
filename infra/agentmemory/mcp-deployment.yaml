@@ -1,0 +1,222 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agentmemory-mcp
+  namespace: agentmemory
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: agentmemory-mcp
+  template:
+    metadata:
+      labels:
+        app: agentmemory-mcp
+    spec:
+      # claude.ai's remote MCP connector (SPEC/agentmemory-remote-mcp.md).
+      # Reached only through Cloudflare Access and the tunnel; it holds the
+      # agentmemory bearer and proxies to the REST API like a local session.
+      priorityClassName: marginal
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # The stdio MCP entrypoint ships in the app image as one self-contained
+        # file. Copying it from there keeps it the same version as the server.
+        # Keep this tag in step with the StatefulSet's app container.
+        - name: shim
+          image: ghcr.io/reclyptor/agentmemory:0.9.30-df3d4a8-pr1496-observation-scope-reads-reflect-bounds-20261110022857-cf44b26
+          imagePullPolicy: IfNotPresent
+          command:
+            - cp
+            - /usr/local/lib/node_modules/@agentmemory/agentmemory/dist/standalone.mjs
+            - /shim/standalone.mjs
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: shim
+              mountPath: /shim
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+      containers:
+        - name: gateway
+          image: supercorp/supergateway:4.5.0@sha256:ad72be5e9fa6e12ca2b332cd63f4334a78374b95b7efc7229ff243d33b0b707f
+          imagePullPolicy: IfNotPresent
+          args:
+            - --stdio
+            - node /shim/standalone.mjs
+            - --outputTransport
+            - streamableHttp
+            - --port
+            - "8000"
+            - --streamableHttpPath
+            - /mcp
+            - --healthEndpoint
+            - /healthz
+            - --logLevel
+            - info
+            # Everything but deletion, bulk export, peer sync, server-side file
+            # and snapshot writes, and blanket auto-fixes.
+            - --tools
+            - memory_recall
+            - --tools
+            - memory_save
+            - --tools
+            - memory_file_history
+            - --tools
+            - memory_patterns
+            - --tools
+            - memory_sessions
+            - --tools
+            - memory_smart_search
+            - --tools
+            - memory_vision_search
+            - --tools
+            - memory_timeline
+            - --tools
+            - memory_profile
+            - --tools
+            - memory_relations
+            - --tools
+            - memory_commit_lookup
+            - --tools
+            - memory_commits
+            - --tools
+            - memory_graph_query
+            - --tools
+            - memory_consolidate
+            - --tools
+            - memory_team_share
+            - --tools
+            - memory_team_feed
+            - --tools
+            - memory_audit
+            - --tools
+            - memory_action_create
+            - --tools
+            - memory_action_update
+            - --tools
+            - memory_frontier
+            - --tools
+            - memory_next
+            - --tools
+            - memory_lease
+            - --tools
+            - memory_routine_run
+            - --tools
+            - memory_signal_send
+            - --tools
+            - memory_signal_read
+            - --tools
+            - memory_checkpoint
+            - --tools
+            - memory_sentinel_create
+            - --tools
+            - memory_sketch_create
+            - --tools
+            - memory_sketch_promote
+            - --tools
+            - memory_crystallize
+            - --tools
+            - memory_diagnose
+            - --tools
+            - memory_facet_tag
+            - --tools
+            - memory_facet_query
+            - --tools
+            - memory_verify
+            - --tools
+            - memory_lesson_save
+            - --tools
+            - memory_lesson_recall
+            - --tools
+            - memory_reflect
+            - --tools
+            - memory_insight_list
+            - --tools
+            - memory_slot_list
+            - --tools
+            - memory_slot_get
+            - --tools
+            - memory_slot_create
+            - --tools
+            - memory_slot_append
+            - --tools
+            - memory_slot_replace
+          env:
+            - name: HOME
+              value: /tmp
+            - name: AGENTMEMORY_URL
+              value: http://agentmemory.agentmemory.svc.cluster.local:3111
+            # Never fall back to a private in-memory store when the server is
+            # briefly unreachable: fail the call instead.
+            - name: AGENTMEMORY_FORCE_PROXY
+              value: "1"
+            - name: AGENTMEMORY_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: agentmemory-secret
+                  key: AGENTMEMORY_SECRET
+          ports:
+            - name: http
+              containerPort: 8000
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 30
+            failureThreshold: 4
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: shim
+              mountPath: /shim
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: 20m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+      volumes:
+        - name: shim
+          emptyDir:
+            sizeLimit: 8Mi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: agentmemory-mcp
+  namespace: agentmemory
+spec:
+  type: ClusterIP
+  selector:
+    app: agentmemory-mcp
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http

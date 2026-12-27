@@ -11,6 +11,11 @@ spec:
     - fromEntities: [world, remote-node]
       toPorts:
         - ports: [{ port: "3111", protocol: TCP }]
+    - fromEndpoints:
+        - matchLabels:
+            app: agentmemory-mcp
+      toPorts:
+        - ports: [{ port: "3111", protocol: TCP }]
   egress:
     - toEntities: [host]
       toPorts:
@@ -23,3 +28,28 @@ spec:
             k8s:io.kubernetes.pod.namespace: vllm
       toPorts:
         - ports: [{ port: "8000", protocol: TCP }]
+---
+# claude.ai's connector bridge (SPEC/agentmemory-remote-mcp.md): only the
+# tunnel reaches it, and it reaches only agentmemory's REST port.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: agentmemory-mcp
+  namespace: agentmemory
+spec:
+  endpointSelector:
+    matchLabels:
+      app: agentmemory-mcp
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app: cloudflare
+            k8s:io.kubernetes.pod.namespace: cloudflare
+      toPorts:
+        - ports: [{ port: "8000", protocol: TCP }]
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            app: agentmemory
+      toPorts:
+        - ports: [{ port: "3111", protocol: TCP }]
