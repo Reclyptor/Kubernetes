@@ -30,7 +30,7 @@ spec:
         # both from there keeps the shim the same version as the server.
         # Keep this tag in step with the StatefulSet's app container.
         - name: shim
-          image: ghcr.io/reclyptor/agentmemory:0.9.30-df3d4a8-pr1496-observation-scope-reads-reflect-bounds-20261110022857-cf44b26
+          image: ghcr.io/reclyptor/agentmemory:0.9.30-df3d4a8-pr1496-graph-index-observation-scope-reads-reflect-bounds-strict-proxy-20261227020506-820cbec
           imagePullPolicy: IfNotPresent
           command:
             - sh
